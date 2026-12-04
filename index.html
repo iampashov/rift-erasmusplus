@@ -680,7 +680,8 @@ function decodeViaImage(blob,max){return new Promise(res=>{const img=new Image()
 async function shrinkImage(file,max){
   const isHeic=/hei[cf]/i.test(file.type||'')||HEIC_RE.test(file.name||'');let canvas=null;
   if(!isHeic){try{canvas=await decodeToCanvas(file,max);}catch(e){canvas=null;}}
-  if(!canvas){try{const h=await loadHeic2any();const out=await h({blob:file,toType:'image/jpeg',quality:0.92});canvas=await decodeToCanvas(Array.isArray(out)?out[0]:out,max);}catch(e){console.warn('heic conversion failed',e);}}
+  if(!canvas){try{const m=await import('https://cdn.jsdelivr.net/npm/heic-to@1.1.0/+esm');const jpg=await m.heicTo({blob:file,type:'image/jpeg',quality:0.92});canvas=await decodeToCanvas(jpg,max);}catch(e){console.warn('heic-to failed',e);}}
+  if(!canvas){try{const h=await loadHeic2any();const out=await h({blob:file,toType:'image/jpeg',quality:0.92});canvas=await decodeToCanvas(Array.isArray(out)?out[0]:out,max);}catch(e){console.warn('heic2any failed',e);}}
   if(!canvas)canvas=await decodeViaImage(file,max);
   if(!canvas)throw new Error('This image format could not be read (' + (file.name||'') + '). Please export it as JPEG or PNG and try again.');
   return new Promise(res=>canvas.toBlob(b=>res(b),'image/jpeg',0.82));
@@ -765,7 +766,7 @@ async function editLink(k){const l=links[k];const url=prompt('Link:',l.url);if(u
 let openPane=null;
 function openDetail(id){const pane=document.getElementById('detail_'+id);if(!pane)return;const box=document.getElementById('modal-body');box.innerHTML='';box.appendChild(pane);openPane=pane;document.getElementById('detail-modal').classList.add('open');document.body.style.overflow='hidden';}
 function closeDetail(){if(openPane){document.getElementById('detail-store').appendChild(openPane);openPane=null;}document.getElementById('detail-modal').classList.remove('open');document.body.style.overflow='';}
-async function saveText(el){const key=el.getAttribute('data-ckey');if(!key)return;setStatus('Saving…');const ok=await sbUpsert(key,'text',el.innerHTML);setStatus(ok?'Saved ✓':'Save failed — check connection');if(ok)setTimeout(()=>setStatus(editMode?IDLE:''),1500);}
+async function saveText(el){if(pageTranslated()){flash('Not saved: browser translation is on. Show the original English, then edit.',4000);return;}const key=el.getAttribute('data-ckey');if(!key)return;setStatus('Saving…');const ok=await sbUpsert(key,'text',el.innerHTML);setStatus(ok?'Saved ✓':'Save failed — check connection');if(ok)setTimeout(()=>setStatus(editMode?IDLE:''),1500);}
 async function loadContent(){
   assignKeys();
   try{const r=await fetch(SB_URL+'/rest/v1/content?select=key,type,value&key=like.'+KP+'*&order=key.asc',{headers:SB_HEADERS});if(!r.ok)return;const rows=await r.json();const map={};
@@ -794,7 +795,9 @@ function addWallPhoto(){if(!editMode)return;const input=document.createElement('
 async function removeWallPhoto(key,url,item){if(!editMode)return;if(!confirm('Remove this photo for everyone?'))return;setStatus('Removing…');
   try{await fetch(SB_URL+'/rest/v1/content?key=eq.'+encodeURIComponent(KP+key),{method:'DELETE',headers:SB_HEADERS});const p=pathFromUrl(url);if(p)await fetch(SB_URL+'/storage/v1/object/photos/'+p,{method:'DELETE',headers:SB_HEADERS});item.remove();flash('Removed ✓');}
   catch(e){console.warn('remove failed',e);setStatus('Remove failed');}}
+function pageTranslated(){return /translated/.test(document.documentElement.className)||!!document.querySelector('font[class*="goog"],.goog-te-banner-frame')||!!document.querySelector('[data-ckey] font');}
 function toggleEdit(){
+  if(!editMode&&pageTranslated()){alert('Your browser is translating this page. Switch the translation off (show the original English) before editing, otherwise the translated text would be saved for everyone.');return;}
   if(!editMode){const input=prompt('Enter edit password:');if(input!==EDIT_PASSWORD){if(input!==null)alert('Wrong password.');return;}}
   editMode=!editMode;const btn=document.getElementById('toggle-edit');
   if(editMode){assignKeys();document.body.classList.add('editing');btn.classList.add('active');btn.innerHTML='&#x2716; Exit Edit';setStatus(IDLE);
