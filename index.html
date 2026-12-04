@@ -648,13 +648,15 @@ function assignKeys(){
 }
 function renderImage(slot,url){
   if(slot._ph===undefined)slot._ph=slot.innerHTML;
-  slot.innerHTML='';const img=document.createElement('img');img.src=url;img.alt='Photo';slot.appendChild(img);
+  slot.innerHTML='';const img=document.createElement('img');img.src=url;img.alt='Photo';img.onerror=()=>healImage(slot,img,url);slot.appendChild(img);
   slot.style.border='none';slot.style.padding='0';
   const rb=document.createElement('button');rb.className='slot-remove';rb.type='button';rb.innerHTML='&#x2716;';rb.title='Remove photo';
   rb.addEventListener('click',e=>{e.stopPropagation();removeSlotImage(slot);});slot.appendChild(rb);
 }
 function clearImageUI(slot){slot.innerHTML=(slot._ph!==undefined?slot._ph:'');slot.style.border='';slot.style.padding='';}
 async function sbDeleteRow(key){try{await fetch(SB_URL+'/rest/v1/content?key=eq.'+encodeURIComponent(KP+key),{method:'DELETE',headers:SB_HEADERS});}catch(e){}}
+async function healImage(slot,img,url){try{img.onerror=null;const clean=url.split('?')[0];const r=await fetch(clean);if(!r.ok)return;const raw=await r.blob();const blob=await shrinkImage(new File([raw],'photo.heic',{type:'image/heic'}),1600);if(!blob)return;img.src=URL.createObjectURL(blob);
+    const key=slot.getAttribute('data-ckey');if(editMode&&key){const path=KP+key+'_'+Date.now()+'.jpg';const up=await fetch(SB_URL+'/storage/v1/object/photos/'+path,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'image/jpeg'},body:blob});if(up.ok)await sbUpsert(key,'image',SB_URL+'/storage/v1/object/public/photos/'+path);}}catch(e){console.warn('heal failed',e);}}
 async function doSetImage(slot,key,url){renderImage(slot,url+(url.indexOf('?')<0?'?t='+Date.now():''));await sbUpsert(key,'image',url);}
 async function doClearImage(slot,key){clearImageUI(slot);await sbDeleteRow(key);}
 async function removeSlotImage(slot){if(!editMode)return;const key=slot.getAttribute('data-ckey');if(!key)return;
@@ -684,7 +686,7 @@ async function shrinkImage(file,max){
   return new Promise(res=>canvas.toBlob(b=>res(b),'image/jpeg',0.82));
 }
 async function sbUploadImage(key,file){
-  try{const blob=await shrinkImage(file,1600);const path=KP+key+'_'+Date.now()+'.jpg';
+  try{const blob=await shrinkImage(file,1600);if(!blob||blob.type!=='image/jpeg')throw new Error('This image format could not be read ('+(file.name||'')+'). Please export it as JPEG or PNG and try again.');const path=KP+key+'_'+Date.now()+'.jpg';
     const r=await fetch(SB_URL+'/storage/v1/object/photos/'+path,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'image/jpeg'},body:blob});
     if(!r.ok){console.warn('upload failed',r.status);return null;}return SB_URL+'/storage/v1/object/public/photos/'+path;}catch(e){console.warn('upload error',e);if(e&&/could not be read/.test(e.message))alert(e.message);return null;}
 }
